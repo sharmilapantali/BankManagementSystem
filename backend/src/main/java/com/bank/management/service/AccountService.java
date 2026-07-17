@@ -1,0 +1,163 @@
+package com.bank.management.service;
+
+import com.bank.management.exception.InvalidOperationException;
+import com.bank.management.exception.ResourceNotFoundException;
+import com.bank.management.model.Account;
+import com.bank.management.model.Customer;
+import com.bank.management.model.Transaction;
+import com.bank.management.repository.AccountRepository;
+import com.bank.management.repository.CustomerRepository;
+import com.bank.management.repository.TransactionRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+    private final CustomerRepository customerRepository;
+    private final TransactionRepository transactionRepository;
+
+    // CREATE
+    @Transactional
+    public Account createAccount(Long customerId, Account account) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + customerId));
+
+        account.setCustomer(customer);
+        if (account.getBalance() == null) {
+            account.setBalance(BigDecimal.ZERO);
+        }
+        return accountRepository.save(account);
+    }
+
+    // READ (all)
+    @Transactional(readOnly = true)
+    public List<Account> getAllAccounts() {
+        return accountRepository.findAll();
+    }
+
+    // READ (by id)
+    @Transactional(readOnly = true)
+    public Account getAccountById(Long id) {
+        return accountRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found with id: " + id));
+    }
+
+    // READ (by account number)
+    @Transactional(readOnly = true)
+    public Account getAccountByNumber(String accountNumber) {
+        return accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found with number: " + accountNumber));
+    }
+
+    // READ (all accounts for a customer)
+    @Transactional(readOnly = true)
+    public List<Account> getAccountsByCustomer(Long customerId) {
+        return accountRepository.findByCustomerId(customerId);
+    }
+
+    // UPDATE (metadata only - type/status; balance is changed via transactions)
+    @Transactional
+    public Account updateAccount(Long id, Account updatedAccount) {
+        Account existing = getAccountById(id);
+        existing.setAccountType(updatedAccount.getAccountType());
+        if (updatedAccount.getStatus() != null) {
+            existing.setStatus(updatedAccount.getStatus());
+        }
+        return accountRepository.save(existing);
+    }
+
+    // DELETE
+    @Transactional
+    public void deleteAccount(Long id) {
+        Account existing = getAccountById(id);
+        accountRepository.delete(existing);
+    }
+
+    // DEPOSIT
+    @Transactional
+    public Account deposit(String accountNumber, BigDecimal amount) {
+        validateAmount(amount);
+        Account account = getAccountByNumber(accountNumber);
+
+        account.setBalance(account.getBalance().add(amount));
+        Account saved = accountRepository.save(account);
+
+        recordTransaction(accountNumber, Transaction.TransactionType.DEPOSIT, amount, saved.getBalance(), null);
+        return saved;
+    }
+
+    // WITHDRAW
+    @Transactional
+    public Account withdraw(String accountNumber, BigDecimal amount) {
+        validateAmount(amount);
+        Account account = getAccountByNumber(accountNumber);
+
+        if (account.getBalance().compareTo(amount) < 0) {
+            throw new InvalidOperationException("Insufficient funds in account: " + accountNumber);
+        }
+
+        account.setBalance(account.getBalance().subtract(amount));
+        Account saved = accountRepository.save(account);
+
+        recordTransaction(accountNumber, Transaction.TransactionType.WITHDRAWAL, amount, saved.getBalance(), null);
+        return saved;
+    }
+
+    // TRANSFER
+    @Transactional
+    public void transfer(String fromAccountNumber, String toAccountNumber, BigDecimal amount) {
+        validateAmount(amount);
+
+        if (fromAccountNumber.equals(toAccountNumber)) {
+            throw new InvalidOperationException("Cannot transfer to the same account");
+        }
+
+        Account fromAccount = getAccountByNumber(fromAccountNumber);
+        Account toAccount = getAccountByNumber(toAccountNumber);
+
+        if (fromAccount.getBalance().compareTo(amount) < 0) {
+            throw new InvalidOperationException("Insufficient funds in account: " + fromAccountNumber);
+        }
+
+        fromAccount.setBalance(fromAccount.getBalance().subtract(amount));
+        toAccount.setBalance(toAccount.getBalance().add(amount));
+
+        accountRepository.save(fromAccount);
+        accountRepository.save(toAccount);
+
+        recordTransaction(fromAccountNumber, Transaction.TransactionType.TRANSFER_OUT, amount, fromAccount.getBalance(), toAccountNumber);
+        recordTransaction(toAccountNumber, Transaction.TransactionType.TRANSFER_IN, amount, toAccount.getBalance(), fromAccountNumber);
+    }
+
+    // Transaction history
+    @Transactional(readOnly = true)
+    public List<Transaction> getTransactionHistory(String accountNumber) {
+        // Ensure account exists first
+        getAccountByNumber(accountNumber);
+        return transactionRepository.findByAccountNumberOrderByTimestampDesc(accountNumber);
+    }
+
+    private void recordTransaction(String accountNumber, Transaction.TransactionType type,
+                                    BigDecimal amount, BigDecimal balanceAfter, String relatedAccountNumber) {
+        Transaction transaction = new Transaction();
+        transaction.setAccountNumber(accountNumber);
+        transaction.setType(type);
+        transaction.setAmount(amount);
+        transaction.setBalanceAfterTransaction(balanceAfter);
+        transaction.setRelatedAccountNumber(relatedAccountNumber);
+        transactionRepository.save(transaction);
+    }
+
+    private void validateAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new InvalidOperationException("Amount must be greater than zero");
+        }
+    }
+}
