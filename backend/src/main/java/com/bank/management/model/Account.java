@@ -33,12 +33,12 @@ public class Account {
 
     @NotNull(message = "Balance is required")
     @DecimalMin(value = "0.0", inclusive = true, message = "Balance cannot be negative")
-    @Column(nullable = false)
-    private BigDecimal balance;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal balance = BigDecimal.ZERO;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "customer_id", nullable = false)
-    @JsonIgnoreProperties({"accounts"})
+    @JsonIgnoreProperties({"accounts", "password"})
     private Customer customer;
 
 

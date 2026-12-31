@@ -16,9 +16,24 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
 
+    private final org.springframework.security.crypto.password.PasswordEncoder encoder;
+
+    @org.springframework.beans.factory.annotation.Value("${ADMIN_EMAIL:}")
+    private String adminEmail;
+
+    private String normalize(String email) {
+        if (email.equalsIgnoreCase(adminEmail)) {
+            throw new InvalidOperationException("Email unavailable");
+        }
+        return email.toLowerCase(java.util.Locale.ROOT);
+    }
+
     // CREATE
     @Transactional
     public Customer createCustomer(Customer customer) {
+        customer.setId(null);
+        customer.setEmail(normalize(customer.getEmail()));
+        customer.setPassword(encode(customer.getPassword()));
         if (customerRepository.existsByEmail(customer.getEmail())) {
             throw new InvalidOperationException("A customer with this email already exists");
         }
@@ -50,11 +65,11 @@ public class CustomerService {
         }
 
         existing.setName(updatedCustomer.getName());
-        existing.setEmail(updatedCustomer.getEmail());
+        existing.setEmail(normalize(updatedCustomer.getEmail()));
         existing.setPhoneNumber(updatedCustomer.getPhoneNumber());
         existing.setAddress(updatedCustomer.getAddress());
         if (updatedCustomer.getPassword() != null && !updatedCustomer.getPassword().trim().isEmpty()) {
-            existing.setPassword(updatedCustomer.getPassword());
+            existing.setPassword(encode(updatedCustomer.getPassword()));
         }
 
         return customerRepository.save(existing);
@@ -64,20 +79,15 @@ public class CustomerService {
     @Transactional
     public void deleteCustomer(Long id) {
         Customer existing = getCustomerById(id);
+        if (!existing.getAccounts().isEmpty()) throw new InvalidOperationException("Remove accounts first");
         customerRepository.delete(existing);
     }
 
-    // LOGIN
-    @Transactional(readOnly = true)
-    public Customer login(String email, String password) {
-        Customer customer = customerRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("No customer found with email: " + email));
-        
-        if (!customer.getPassword().equals(password)) {
-            throw new InvalidOperationException("Invalid password credentials");
+    private String encode(String value) {
+        if (value == null || value.isBlank() || value.length() < 8
+                || value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new InvalidOperationException("Password must be at least 8 characters and at most 72 bytes");
         }
-        
-        return customer;
+        return encoder.encode(value);
     }
 }
-

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Search, Plus, Eye, Edit2, Trash2, Landmark, User, FileText, ArrowLeft, RefreshCw, Activity } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Landmark, FileText, ArrowLeft, RefreshCw, Activity } from 'lucide-react';
 
 export default function AccountsView({ 
   accounts, 
   customers, 
   onCreateAccount, 
   onUpdateAccount, 
+  isAdmin,
   onDeleteAccount,
   onFetchTransactions,
   preselectedCustomer = null,
@@ -49,7 +50,7 @@ export default function AccountsView({
 
   const validateForm = () => {
     const errors = {};
-    if (!formCustomerId) errors.customerId = 'Customer is required';
+    if (!editingAccount && !formCustomerId) errors.customerId = 'Customer is required';
     if (!editingAccount) {
       if (!formBalance) {
         errors.balance = 'Initial balance is required';
@@ -331,7 +332,7 @@ export default function AccountsView({
                   <div className="card-decal-shimmer"></div>
                   
                   <div className="card-top">
-                    <span className="card-bank-name">Zenith Vault</span>
+                    <span className="card-bank-name">Aura Bank</span>
                     <span className="badge" style={{ 
                       backgroundColor: acc.status === 'ACTIVE' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)',
                       color: acc.status === 'ACTIVE' ? 'var(--success)' : 'var(--warning)',
@@ -367,12 +368,14 @@ export default function AccountsView({
                   <button className="btn btn-secondary btn-sm" title="View Transaction History" onClick={(e) => handleOpenHistory(acc, e)}>
                     <FileText size={14} /> History
                   </button>
+                  {isAdmin && <>
                   <button className="btn btn-secondary btn-sm" title="Change Status" onClick={(e) => handleOpenEdit(acc, e)}>
                     <Edit2 size={14} /> Edit
                   </button>
                   <button className="btn btn-secondary btn-sm btn-danger" style={{ color: 'white' }} title="Delete Account" onClick={() => onDeleteAccount(acc.id)}>
                     <Trash2 size={14} />
                   </button>
+                  </>}
                 </div>
               </div>
             );

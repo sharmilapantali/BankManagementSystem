@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, UserPlus, Eye, Edit2, Trash2, Mail, Phone, MapPin, ArrowLeft, Plus, Landmark, Contact } from 'lucide-react';
+import { Search, UserPlus, Eye, Edit2, Trash2, Mail, Phone, MapPin, ArrowLeft, Plus, Contact } from 'lucide-react';
 
 export default function CustomersView({ 
   customers, 
@@ -50,10 +50,10 @@ export default function CustomersView({
     } else if (!/^[0-9]{10}$/.test(formPhone)) {
       errors.phone = 'Phone number must be exactly 10 digits';
     }
-    if (!formPassword.trim()) {
+    if (!editingCustomer && !formPassword.trim()) {
       errors.password = 'Password is required';
-    } else if (formPassword.length < 4) {
-      errors.password = 'Password must be at least 4 characters';
+    } else if (formPassword && (formPassword.length < 8 || new TextEncoder().encode(formPassword).length > 72)) {
+      errors.password = 'Password must be at least 8 characters and at most 72 bytes';
     }
     if (!formAddress.trim()) errors.address = 'Address is required';
     setValidationErrors(errors);
@@ -75,7 +75,7 @@ export default function CustomersView({
     setFormName(customer.name);
     setFormEmail(customer.email);
     setFormPhone(customer.phoneNumber);
-    setFormPassword(customer.password || '');
+    setFormPassword('');
     setFormAddress(customer.address);
     setValidationErrors({});
     setEditingCustomer(customer);
@@ -89,7 +89,7 @@ export default function CustomersView({
       name: formName,
       email: formEmail,
       phoneNumber: formPhone,
-      password: formPassword,
+      password: formPassword || undefined,
       address: formAddress
     };
 
@@ -100,14 +100,6 @@ export default function CustomersView({
       onCreateCustomer(payload);
       setIsCreating(false);
     }
-  };
-
-  const formatCurrency = (amount) => {
-    const val = parseFloat(amount);
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR'
-    }).format(isNaN(val) ? 0 : val);
   };
 
   const formatCardNumber = (accNo) => {
@@ -196,7 +188,7 @@ export default function CustomersView({
                 >
                   <div className="card-decal-shimmer"></div>
                   <div className="card-top">
-                    <span className="card-bank-name">Zenith Vault</span>
+                    <span className="card-bank-name">Aura Bank</span>
                     <span className="badge" style={{ 
                       backgroundColor: acc.status === 'ACTIVE' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)',
                       color: acc.status === 'ACTIVE' ? 'var(--success)' : 'var(--warning)',
@@ -286,13 +278,13 @@ export default function CustomersView({
           </div>
 
           <div className="form-group">
-            <label className="form-label">Security Passcode (Password)</label>
+            <label className="form-label">{editingCustomer ? 'New password (leave blank to keep)' : 'Password'}</label>
             <input 
               type="password" 
               className="form-control" 
               value={formPassword} 
               onChange={e => setFormPassword(e.target.value)} 
-              placeholder="e.g. 123456"
+              placeholder="At least 8 characters"
             />
             {validationErrors.password && <span style={{ color: 'var(--danger)', fontSize: '11px', marginTop: '4px', display: 'block', fontWeight: 600 }}>{validationErrors.password}</span>}
           </div>

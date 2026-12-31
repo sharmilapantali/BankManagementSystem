@@ -1,4 +1,4 @@
-# Bank Management System - Runner Script
+﻿# Bank Management System - Runner Script
 
 # Set local tools path
 $LocalMvn = "$PSScriptRoot\.tools\maven\bin\mvn.cmd"
@@ -11,7 +11,7 @@ Write-Host "=========================================" -ForegroundColor Cyan
 # 1. Start the Backend (Spring Boot) in a new window
 Write-Host "[1/2] Starting backend (Spring Boot) on port 8080..." -ForegroundColor Yellow
 $BackendDir = "$PSScriptRoot\backend"
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$env:JAVA_HOME = '$PSScriptRoot\.tools\jdk-17'; cd '$BackendDir'; & '$LocalMvn' spring-boot:run" -WindowStyle Normal
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$env:JAVA_HOME = '$PSScriptRoot\.tools\jdk-17'; cd '$BackendDir'; & '$LocalMvn' spring-boot:run '-Dspring-boot.run.profiles=demo'" -WindowStyle Normal
 
 # 2. Start the Frontend (Vite) in a new window
 Write-Host "[2/2] Starting frontend (Vite React) on port 5173..." -ForegroundColor Yellow

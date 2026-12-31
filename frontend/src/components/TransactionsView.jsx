@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlusCircle, MinusCircle, Send, Search, RefreshCw, FileText, Landmark, User, DollarSign, ArrowRight } from 'lucide-react';
+import { PlusCircle, MinusCircle, Send, Search, RefreshCw, FileText, DollarSign } from 'lucide-react';
 
 export default function TransactionsView({ 
   accounts, 
@@ -381,18 +381,11 @@ export default function TransactionsView({
 
               <div className="form-group">
                 <label className="form-label">Recipient Account (To)</label>
-                <select 
-                  className="form-control" 
-                  value={transferTo}
-                  onChange={e => setTransferTo(e.target.value)}
-                >
-                  <option value="">Select Recipient Account...</option>
-                  {accounts.map(a => (
-                    <option key={a.id} value={a.accountNumber}>
-                      {a.accountNumber} ({a.customer?.name})
-                    </option>
-                  ))}
-                </select>
+                <input className="form-control" list="recipients" placeholder="Enter or select account number"
+                  value={transferTo} onChange={e => setTransferTo(e.target.value.trim())} />
+                <datalist id="recipients">
+                  {accounts.map(a => <option key={a.id} value={a.accountNumber}>{a.customer?.name}</option>)}
+                </datalist>
                 {errors.to && <span style={{ color: 'var(--danger)', fontSize: '11px', marginTop: '4px', display: 'block', fontWeight: 600 }}>{errors.to}</span>}
                 {renderAccountInfo(selectedToAcc)}
               </div>

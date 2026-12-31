@@ -22,6 +22,7 @@ public class Customer {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private Long id;
 
     @NotBlank(message = "Name is required")
@@ -38,7 +39,8 @@ public class Customer {
     @Column(nullable = false)
     private String phoneNumber;
 
-    @NotBlank(message = "Password is required")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @lombok.ToString.Exclude
     @Column(nullable = false)
     private String password;
 
@@ -47,7 +49,7 @@ public class Customer {
 
     private LocalDateTime createdAt;
 
-    @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "customer")
     @JsonIgnore
     private List<Account> accounts = new ArrayList<>();
 

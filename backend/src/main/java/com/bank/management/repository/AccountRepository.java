@@ -9,5 +9,12 @@ import java.util.Optional;
 public interface AccountRepository extends JpaRepository<Account, Long> {
     Optional<Account> findByAccountNumber(String accountNumber);
     List<Account> findByCustomerId(Long customerId);
-    boolean existsByAccountNumber(String accountNumber);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Account> findLockedByAccountNumber(String accountNumber);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Account> findLockedById(Long id);
+
+    boolean existsByAccountNumberAndCustomerId(String accountNumber, Long customerId);
+    boolean existsByIdAndCustomerId(Long id, Long customerId);
 }

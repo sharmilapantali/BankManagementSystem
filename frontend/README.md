@@ -1,16 +1,13 @@
-# React + Vite
+﻿# Aura Bank frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This React dashboard is a simulated bank. Use invented identities and test passwords only.
 
-Currently, two official plugins are available:
+Start the Spring backend as described in the [project guide](../README.md). With Node 22.12+ and npm, run `npm ci` then `npm run dev`. Vite forwards `/api` to port 8080 on the local machine.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run `npm run lint` and `npm run build` before deploying. Serve `dist/` over HTTPS and route `/api/*` on that same origin to Spring, preserving the path, session cookie, and CSRF header. The frontend needs no secrets.
 
-## React Compiler
+Register a fictional customer, sign in, open an account, and test deposits and withdrawals. Transfer to a second test account by entering its number. Reload to check the session, sign out, then verify the customer view has no administrator controls after signing back in.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Automated proxy check
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+After packaging the backend with Maven and building this frontend, run `node smoke.mjs` here with Java 17 on PATH (or set `JAVA` to its executable path). Keep local ports 18081 and 14173 free. The script starts the demo JAR with an in-memory H2 database, serves the build via Vite preview, exercises registration, login, authorization, deposits, withdrawals, transaction history and logout via HTTP, then shuts both servers down. This does not automate browser interactions.

@@ -1,44 +1,24 @@
-# Bank Management System (Spring Boot)
+# Bank simulation API
 
-A REST API for a simple bank management system built with Spring Boot 3, Spring Data JPA, and H2 (in-memory database). Includes full CRUD for **Customers** and **Accounts**, plus banking operations: deposit, withdraw, transfer, and transaction history.
+Java 17, Spring Boot, Spring Security, JPA and Maven. See the [project guide](../README.md) for frontend and hosting instructions. Use fictional data only.
 
-## Tech Stack
-- Java 17
-- Spring Boot 3.3.2 (Web, Data JPA, Validation)
-- H2 Database (in-memory — swap for MySQL/Postgres easily, see `application.properties`)
-- Lombok
-- Maven
+## Run and test
 
-## Project Structure
-```
-src/main/java/com/bank/management/
-├── BankManagementSystemApplication.java
-├── model/          (Customer, Account, Transaction entities)
-├── repository/     (Spring Data JPA repositories)
-├── service/        (business logic)
-├── controller/      (REST controllers)
-├── dto/            (request DTOs)
-└── exception/       (custom exceptions + global handler)
-```
+Run `mvn test` to exercise the API and transactional services against H2. Set `SPRING_PROFILES_ACTIVE=demo` and run `mvn spring-boot:run` to start an empty in-memory database on port 8080 (override with `PORT`). The optional `DEMO_PASSWORD` creates a fictional `demo@example.invalid` account with 1,000 units in this profile only. Data disappears on shutdown. Never point the demo profile at a persistent database because it uses schema creation and deletion.
 
-## How to Run
+For MySQL, leave the demo profile off and supply `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` as environment variables. Use a new empty database. Hibernate updates its schema on startup. Previous plaintext credentials are unsupported. Preserve the old database separately and rotate exposed credentials.
 
-1. **Prerequisites:** Java 17+ and Maven installed.
-2. From the project root:
-   ```bash
-   mvn spring-boot:run
-   ```
-   Or build a jar and run it:
-   ```bash
-   mvn clean package
-   java -jar target/bank-management-system-1.0.0.jar
-   ```
-3. The API runs on `http://localhost:8080`.
-4. H2 console (view DB in browser): `http://localhost:8080/h2-console`
-   - JDBC URL: `jdbc:h2:mem:bankdb`
-   - Username: `sa`, no password
+## Authentication and permissions
+
+- Keep the session cookie. Fetch `GET /api/auth/csrf` and send its `token` in the `X-CSRF-TOKEN` header for all writes. Fetch another token after login or logout.
+- Register using `POST /api/customers` with JSON fields `name`, `email`, `phoneNumber` (10 digits), optional `address` and `password` (at least 8 characters, at most 72 UTF-8 bytes). Passwords are hashed with BCrypt.
+- Send `email` and `password` to `POST /api/auth/login`. Restore the current role and profile using `GET /api/auth/me`. End the session using `POST /api/auth/logout`.
+- To enable an administrator, set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters and at most 72 UTF-8 bytes). Only administrators can list every record, edit profiles, change account metadata or delete records.
+- Customers can read their own profile, open and inspect their own accounts, view their history and initiate operations on those accounts. Transfers can credit another active account. Opening balances and deposits simulate funds. Empty accounts before deletion and remove their accounts before deleting a customer.
+- Use JSON `amount` with up to two decimal places, plus `fromAccountNumber` and `toAccountNumber` for transfers. Writes lock account rows in account-number order and save both transfer records in one database transaction.
 
 ## API Endpoints
+
 
 ### Customer CRUD
 | Method | Endpoint | Description |
@@ -100,11 +80,3 @@ src/main/java/com/bank/management/
   "amount": 250.00
 }
 ```
-
-## Notes
-- Account numbers are auto-generated (e.g. `ACC1A2B3C4D5E6F`).
-- Validation errors return `400` with a field-level error map.
-- Missing resources return `404` with a message.
-- Business rule violations (insufficient funds, duplicate email, etc.) return `400`.
-- `spring.jpa.hibernate.ddl-auto=update` auto-creates tables on startup — no manual SQL needed for a first run.
-- To persist data across restarts, switch to a file-based or external database (MySQL/Postgres) — see the commented block at the bottom of `application.properties`.

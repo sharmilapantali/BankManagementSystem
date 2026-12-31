@@ -3,16 +3,11 @@ import {
   Users, 
   Landmark, 
   Wallet, 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  RefreshCw, 
   Send, 
   PlusCircle, 
   MinusCircle, 
   FileText, 
-  ChevronRight,
   TrendingUp,
-  PiggyBank
 } from 'lucide-react';
 
 export default function DashboardView({ 
@@ -228,7 +223,7 @@ export default function DashboardView({
               >
                 <div className="card-decal-shimmer"></div>
                 <div className="card-top">
-                  <span className="card-bank-name">Zenith Vault</span>
+                  <span className="card-bank-name">Aura Bank</span>
                   <span className="card-network">{acc.accountType}</span>
                 </div>
                 

@@ -23,8 +23,8 @@ export default function AuthView({ onLogin, onRegister, loading }) {
     
     if (!password.trim()) {
       errs.password = 'Password is required';
-    } else if (password.length < 4) {
-      errs.password = 'Password must be at least 4 characters';
+    } else if (!isLogin && (password.length < 8 || new TextEncoder().encode(password).length > 72)) {
+      errs.password = 'Password must be at least 8 characters and at most 72 bytes';
     }
 
     if (!isLogin) {
@@ -154,12 +154,12 @@ export default function AuthView({ onLogin, onRegister, loading }) {
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent'
           }}>
-            {isLogin ? 'Access Zenith Portal' : 'Create Banking Profile'}
+            {isLogin ? 'Access Aura Bank' : 'Create Banking Profile'}
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', textAlign: 'center', maxWidth: '360px', marginTop: '4px' }}>
             {isLogin 
-              ? 'Enter credentials to authorize access to your secure digital vault' 
-              : 'Complete the security registration form below to open account privileges'}
+              ? 'Banking simulation. No real money or personal data'
+              : 'Demo only. Use fictional details and a unique test password.'}
           </p>
         </div>
 
@@ -298,93 +298,6 @@ export default function AuthView({ onLogin, onRegister, loading }) {
           )}
         </div>
 
-        {/* Quick Demo Info */}
-        {isLogin && (
-          <div style={{ 
-            marginTop: '28px', 
-            padding: '16px', 
-            backgroundColor: 'rgba(20, 27, 45, 0.6)', 
-            border: '1px solid rgba(255, 255, 255, 0.05)',
-            borderRadius: 'var(--radius-md)', 
-            fontSize: '11px', 
-            color: 'var(--text-secondary)',
-            lineHeight: 1.5
-          }}>
-            <div style={{ color: 'var(--text-primary)', fontWeight: 700, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span className="live-status-dot"></span>
-              <span>Quick Login Shortcuts</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-              <button 
-                type="button" 
-                onClick={() => {
-                  setEmail('admin@aurabank.com');
-                  setPassword('admin');
-                  onLogin({ email: 'admin@aurabank.com', password: 'admin' });
-                }}
-                style={{ 
-                  padding: '8px 12px', 
-                  fontSize: '11px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  background: 'rgba(124, 58, 237, 0.1)',
-                  border: '1px solid rgba(124, 58, 237, 0.3)',
-                  color: '#c084fc',
-                  cursor: 'pointer',
-                  borderRadius: '6px',
-                  fontWeight: 700,
-                  transition: 'all 0.2s ease',
-                  outline: 'none'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(124, 58, 237, 0.2)';
-                  e.currentTarget.style.border = '1px solid rgba(124, 58, 237, 0.5)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(124, 58, 237, 0.1)';
-                  e.currentTarget.style.border = '1px solid rgba(124, 58, 237, 0.3)';
-                }}
-              >
-                ⚡ Log In as Administrator (Staff)
-              </button>
-              
-              <button 
-                type="button" 
-                onClick={() => {
-                  setEmail('customer@aurabank.com');
-                  setPassword('password');
-                  onLogin({ email: 'customer@aurabank.com', password: 'password' });
-                }}
-                style={{ 
-                  padding: '8px 12px', 
-                  fontSize: '11px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                  color: '#34d399',
-                  cursor: 'pointer',
-                  borderRadius: '6px',
-                  fontWeight: 700,
-                  transition: 'all 0.2s ease',
-                  outline: 'none'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(16, 185, 129, 0.2)';
-                  e.currentTarget.style.border = '1px solid rgba(16, 185, 129, 0.5)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)';
-                  e.currentTarget.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-                }}
-              >
-                ⚡ Log In as Default Customer (Jane Doe)
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

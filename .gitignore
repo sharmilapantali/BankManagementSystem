@@ -9,3 +9,9 @@ node_modules/
 .classpath
 .project
 .settings/
+.env
+.env.*
+!.env.example
+application-local.*
+/bank-management-system/
+*.log

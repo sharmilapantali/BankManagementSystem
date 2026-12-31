@@ -3,7 +3,6 @@ import {
   Users, 
   Landmark, 
   Wallet, 
-  Send, 
   Sun, 
   Moon, 
   X, 
@@ -12,13 +11,18 @@ import {
   TrendingUp,
   LayoutDashboard,
   LogOut,
-  User as UserIcon
 } from 'lucide-react';
 import DashboardView from './components/DashboardView';
 import CustomersView from './components/CustomersView';
 import AccountsView from './components/AccountsView';
 import TransactionsView from './components/TransactionsView';
 import AuthView from './components/AuthView';
+
+function profile({ role, customer }) {
+  if (role === 'ADMIN') return { name: 'Administrator', isAdmin: true };
+  if (role === 'CUSTOMER' && customer?.id) return { ...customer, isAdmin: false };
+  throw new Error('Invalid session response.');
+}
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -36,62 +40,59 @@ export default function App() {
   const [preselectedCustomer, setPreselectedCustomer] = useState(null);
   const [transactionTab, setTransactionTab] = useState('deposit');
 
-  // Load session from localStorage on start
+  const [restoring, setRestoring] = useState(true);
+
   useEffect(() => {
-    const savedUser = localStorage.getItem('currentUser');
-    if (savedUser) {
-      setCurrentUser(JSON.parse(savedUser));
-    }
+    let active = true;
+    localStorage.removeItem('currentUser'); // Retire legacy browser profiles.
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then(async response => {
+        if (response.status === 401) return;
+        if (!response.ok) throw new Error();
+        const user = profile(await response.json());
+        if (active) setCurrentUser(user);
+      })
+      .catch(() => {
+        if (active) showToast('Session check failed. Check the server connection.', 'danger');
+      })
+      .finally(() => { if (active) setRestoring(false); });
     const savedTheme = localStorage.getItem('theme') || 'light';
     setTheme(savedTheme);
     document.documentElement.setAttribute('data-theme', savedTheme);
+    return () => { active = false; };
   }, []);
 
-  // Fetch all customers and accounts from Spring Boot REST API
+  async function api(path, options = {}) {
+    if (options.method && options.method !== 'GET') {
+      const csrf = await fetch('/api/auth/csrf', { cache: 'no-store' });
+      if (!csrf.ok) throw new Error('Could not verify session. Reload and try again.');
+      const { token } = await csrf.json();
+      options.headers = { ...options.headers, 'X-CSRF-TOKEN': token };
+    }
+    const response = await fetch(path, { ...options, cache: 'no-store' });
+    if (response.status === 401 && currentUser) {
+      window.location.reload();
+      throw new Error('Session expired. Sign in again.');
+    }
+    return response;
+  }
+
   const refreshData = async () => {
     if (!currentUser) return;
     setLoading(true);
     try {
-      // 1. Fetch Customers
-      const custRes = await fetch('/api/customers');
-      if (!custRes.ok) throw new Error('Failed to fetch customers');
-      const custData = await custRes.json();
-      
-      // Filter customers list if not admin
-      const activeCustomers = currentUser.isAdmin 
-        ? custData 
-        : custData.filter(c => c.id === currentUser.id);
-      setCustomers(activeCustomers);
-
-      // 2. Fetch Accounts
-      const accRes = await fetch('/api/accounts');
-      if (!accRes.ok) throw new Error('Failed to fetch accounts');
-      const accData = await accRes.json();
-
-      // Filter accounts list if not admin
-      const filteredAccData = currentUser.isAdmin
-        ? accData
-        : accData.filter(acc => acc.customer && acc.customer.id === currentUser.id);
-
-      // 3. For each account, fetch its transactions so we can calculate stats and recent history
-      const accountsWithTransactions = await Promise.all(
-        filteredAccData.map(async (acc) => {
-          try {
-            const txRes = await fetch(`/api/accounts/${acc.accountNumber}/transactions`);
-            if (txRes.ok) {
-              const txData = await txRes.json();
-              return { 
-                ...acc, 
-                transactions: txData,
-                customerName: acc.customer ? acc.customer.name : 'Unknown'
-              };
-            }
-          } catch (e) {
-            console.error('Failed to load transactions for account', acc.accountNumber, e);
-          }
-          return { ...acc, transactions: [], customerName: acc.customer ? acc.customer.name : 'Unknown' };
-        })
-      );
+      const customerPath = currentUser.isAdmin ? '/api/customers' : `/api/customers/${currentUser.id}`;
+      const accountPath = currentUser.isAdmin ? '/api/accounts' : `/api/accounts/customer/${currentUser.id}`;
+      const [custRes, accRes] = await Promise.all([api(customerPath), api(accountPath)]);
+      if (!custRes.ok || !accRes.ok) throw new Error('Could not refresh customer and account data.');
+      const customers = await custRes.json();
+      const accounts = await accRes.json();
+      setCustomers(currentUser.isAdmin ? customers : [customers]);
+      const accountsWithTransactions = await Promise.all(accounts.map(async account => ({
+        ...account,
+        transactions: await fetchTransactionsOnly(account.accountNumber),
+        customerName: account.customer?.name || 'Unknown'
+      })));
       setAccounts(accountsWithTransactions);
     } catch (err) {
       showToast(err.message || 'Error syncing data with backend server', 'danger');
@@ -100,14 +101,9 @@ export default function App() {
     }
   };
 
+  const syncSession = React.useEffectEvent(refreshData);
   useEffect(() => {
-    if (currentUser) {
-      refreshData();
-      // Ensure clients don't see admin pages
-      if (!currentUser.isAdmin && activeView === 'customers') {
-        setActiveView('dashboard');
-      }
-    }
+    if (currentUser) syncSession();
   }, [currentUser]);
 
   // Theme Toggler
@@ -134,7 +130,7 @@ export default function App() {
   // Error Helper
   const parseBackendError = async (res, defaultMsg) => {
     if (res.status === 502 || res.status === 503 || res.status === 504) {
-      return "Unable to connect to the backend server. Please run the backend (Spring Boot) on port 8080.";
+      return "Service temporarily unavailable. Please try again later.";
     }
     try {
       const errorData = await res.json();
@@ -142,7 +138,7 @@ export default function App() {
         return Object.values(errorData.errors).join(', ');
       }
       return errorData.message || defaultMsg;
-    } catch (e) {
+    } catch {
       return defaultMsg;
     }
   };
@@ -151,17 +147,7 @@ export default function App() {
   const handleLogin = async (credentials) => {
     setAuthLoading(true);
     try {
-      // 1. Admin login check
-      if (credentials.email.toLowerCase() === 'admin@aurabank.com' && credentials.password === 'admin') {
-        const adminUser = { name: 'Administrator', email: 'admin@aurabank.com', isAdmin: true };
-        setCurrentUser(adminUser);
-        localStorage.setItem('currentUser', JSON.stringify(adminUser));
-        showToast('Logged in as administrator', 'success');
-        return;
-      }
-
-      // 2. Regular customer login API call
-      const res = await fetch('/api/customers/login', {
+      const res = await api('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(credentials)
@@ -171,19 +157,9 @@ export default function App() {
         throw new Error(errMsg);
       }
       
-      const customer = await res.json();
-      const user = { 
-        id: customer.id, 
-        name: customer.name, 
-        email: customer.email, 
-        phoneNumber: customer.phoneNumber,
-        address: customer.address,
-        isAdmin: false 
-      };
-      
+      const user = profile(await res.json());
       setCurrentUser(user);
-      localStorage.setItem('currentUser', JSON.stringify(user));
-      showToast(`Welcome back, ${customer.name}!`, 'success');
+      showToast(`Welcome back, ${user.name}!`, 'success');
     } catch (err) {
       showToast(err.message, 'danger');
     } finally {
@@ -194,7 +170,7 @@ export default function App() {
   const handleRegister = async (payload, onSuccess) => {
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/customers', {
+      const res = await api('/api/customers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -212,16 +188,20 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem('currentUser');
-    showToast('Logged out successfully', 'success');
+  const handleLogout = async () => {
+    try {
+      const res = await api('/api/auth/logout', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      window.location.reload();
+    } catch {
+      showToast('Sign out failed. Check your connection and try again.', 'danger');
+    }
   };
 
   // CUSTOMERS
   const handleCreateCustomer = async (payload) => {
     try {
-      const res = await fetch('/api/customers', {
+      const res = await api('/api/customers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -239,7 +219,7 @@ export default function App() {
 
   const handleUpdateCustomer = async (id, payload) => {
     try {
-      const res = await fetch(`/api/customers/${id}`, {
+      const res = await api(`/api/customers/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -258,7 +238,7 @@ export default function App() {
   const handleDeleteCustomer = async (id) => {
     if (!window.confirm('Are you sure you want to delete this customer? This will fail if they have open bank accounts.')) return;
     try {
-      const res = await fetch(`/api/customers/${id}`, {
+      const res = await api(`/api/customers/${id}`, {
         method: 'DELETE'
       });
       if (!res.ok) {
@@ -274,7 +254,7 @@ export default function App() {
   // ACCOUNTS
   const handleCreateAccount = async (customerId, payload) => {
     try {
-      const res = await fetch(`/api/accounts/customer/${customerId}`, {
+      const res = await api(`/api/accounts/customer/${customerId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -292,7 +272,7 @@ export default function App() {
 
   const handleUpdateAccount = async (id, payload) => {
     try {
-      const res = await fetch(`/api/accounts/${id}`, {
+      const res = await api(`/api/accounts/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -311,10 +291,10 @@ export default function App() {
   const handleDeleteAccount = async (id) => {
     if (!window.confirm('Are you sure you want to delete/close this account?')) return;
     try {
-      const res = await fetch(`/api/accounts/${id}`, {
+      const res = await api(`/api/accounts/${id}`, {
         method: 'DELETE'
       });
-      if (!res.ok) throw new Error('Failed to delete account');
+      if (!res.ok) throw new Error(await parseBackendError(res, 'Failed to delete account'));
       showToast('Bank account closed and deleted.', 'success');
       refreshData();
     } catch (err) {
@@ -325,7 +305,7 @@ export default function App() {
   // BANKING OPERATIONS
   const handleDeposit = async (accountNumber, amount) => {
     try {
-      const res = await fetch(`/api/accounts/${accountNumber}/deposit`, {
+      const res = await api(`/api/accounts/${accountNumber}/deposit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount })
@@ -343,7 +323,7 @@ export default function App() {
 
   const handleWithdraw = async (accountNumber, amount) => {
     try {
-      const res = await fetch(`/api/accounts/${accountNumber}/withdraw`, {
+      const res = await api(`/api/accounts/${accountNumber}/withdraw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount })
@@ -361,7 +341,7 @@ export default function App() {
 
   const handleTransfer = async (transferReq) => {
     try {
-      const res = await fetch(`/api/accounts/transfer`, {
+      const res = await api(`/api/accounts/transfer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(transferReq)
@@ -378,7 +358,7 @@ export default function App() {
   };
 
   const fetchTransactionsOnly = async (accountNumber) => {
-    const res = await fetch(`/api/accounts/${accountNumber}/transactions`);
+    const res = await api(`/api/accounts/${accountNumber}/transactions`);
     if (!res.ok) throw new Error('Could not load logs');
     return await res.json();
   };
@@ -402,6 +382,8 @@ export default function App() {
     setTransactionTab(actionType);
     setActiveView('transactions');
   };
+
+  if (restoring) return <p role="status">Checking session...</p>;
 
   // Conditionally render login/registration page if currentUser is not set
   if (!currentUser) {
@@ -431,7 +413,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-container">
+    <div className="app-container" aria-busy={loading}>
       {/* Sidebar Layout */}
       <aside className="sidebar">
         <div className="sidebar-logo">
@@ -547,14 +529,15 @@ export default function App() {
           )}
 
           {activeView === 'accounts' && (
-            <AccountsView 
+            <AccountsView
+              isAdmin={currentUser.isAdmin}
               accounts={accounts}
               customers={customers}
               onCreateAccount={handleCreateAccount}
               onUpdateAccount={handleUpdateAccount}
               onDeleteAccount={handleDeleteAccount}
               onFetchTransactions={fetchTransactionsOnly}
-              preselectedCustomer={currentUser.isAdmin ? preselectedCustomer : currentUser}
+              preselectedCustomer={preselectedCustomer}
               onClearPreselectedCustomer={() => setPreselectedCustomer(null)}
             />
           )}

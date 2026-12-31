@@ -29,11 +29,20 @@ public class AccountService {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + customerId));
 
+        account.setId(null);
+        account.setAccountNumber(null);
+        account.setStatus(Account.AccountStatus.ACTIVE);
         account.setCustomer(customer);
         if (account.getBalance() == null) {
             account.setBalance(BigDecimal.ZERO);
         }
-        return accountRepository.save(account);
+        if (account.getBalance().signum() != 0) validateAmount(account.getBalance());
+        Account saved = accountRepository.save(account);
+        if (saved.getBalance().signum() > 0) {
+            recordTransaction(saved.getAccountNumber(), Transaction.TransactionType.DEPOSIT,
+                    saved.getBalance(), saved.getBalance(), null);
+        }
+        return saved;
     }
 
     // READ (all)
@@ -65,7 +74,8 @@ public class AccountService {
     // UPDATE (metadata only - type/status; balance is changed via transactions)
     @Transactional
     public Account updateAccount(Long id, Account updatedAccount) {
-        Account existing = getAccountById(id);
+        Account existing = accountRepository.findLockedById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
         existing.setAccountType(updatedAccount.getAccountType());
         if (updatedAccount.getStatus() != null) {
             existing.setStatus(updatedAccount.getStatus());
@@ -76,7 +86,9 @@ public class AccountService {
     // DELETE
     @Transactional
     public void deleteAccount(Long id) {
-        Account existing = getAccountById(id);
+        Account existing = accountRepository.findLockedById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        if (existing.getBalance().signum() != 0) throw new InvalidOperationException("Empty the account first");
         accountRepository.delete(existing);
     }
 
@@ -84,9 +96,9 @@ public class AccountService {
     @Transactional
     public Account deposit(String accountNumber, BigDecimal amount) {
         validateAmount(amount);
-        Account account = getAccountByNumber(accountNumber);
+        Account account = lockActive(accountNumber);
 
-        account.setBalance(account.getBalance().add(amount));
+        account.setBalance(credit(account, amount));
         Account saved = accountRepository.save(account);
 
         recordTransaction(accountNumber, Transaction.TransactionType.DEPOSIT, amount, saved.getBalance(), null);
@@ -97,7 +109,7 @@ public class AccountService {
     @Transactional
     public Account withdraw(String accountNumber, BigDecimal amount) {
         validateAmount(amount);
-        Account account = getAccountByNumber(accountNumber);
+        Account account = lockActive(accountNumber);
 
         if (account.getBalance().compareTo(amount) < 0) {
             throw new InvalidOperationException("Insufficient funds in account: " + accountNumber);
@@ -119,15 +131,19 @@ public class AccountService {
             throw new InvalidOperationException("Cannot transfer to the same account");
         }
 
-        Account fromAccount = getAccountByNumber(fromAccountNumber);
-        Account toAccount = getAccountByNumber(toAccountNumber);
+        // Lock in stable order even for opposite-direction transfers.
+        boolean sourceFirst = fromAccountNumber.compareTo(toAccountNumber) < 0;
+        Account first = lockActive(sourceFirst ? fromAccountNumber : toAccountNumber);
+        Account second = lockActive(sourceFirst ? toAccountNumber : fromAccountNumber);
+        Account fromAccount = sourceFirst ? first : second;
+        Account toAccount = sourceFirst ? second : first;
 
         if (fromAccount.getBalance().compareTo(amount) < 0) {
             throw new InvalidOperationException("Insufficient funds in account: " + fromAccountNumber);
         }
 
         fromAccount.setBalance(fromAccount.getBalance().subtract(amount));
-        toAccount.setBalance(toAccount.getBalance().add(amount));
+        toAccount.setBalance(credit(toAccount, amount));
 
         accountRepository.save(fromAccount);
         accountRepository.save(toAccount);
@@ -155,9 +171,25 @@ public class AccountService {
         transactionRepository.save(transaction);
     }
 
+    private Account lockActive(String number) {
+        Account account = accountRepository.findLockedByAccountNumber(number)
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        if (!number.equals(account.getAccountNumber()) || account.getStatus() != Account.AccountStatus.ACTIVE) {
+            throw new InvalidOperationException("A valid active account is required");
+        }
+        return account;
+    }
+
+    private BigDecimal credit(Account account, BigDecimal amount) {
+        BigDecimal result = account.getBalance().add(amount);
+        validateAmount(result);
+        return result;
+    }
+
     private void validateAmount(BigDecimal amount) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new InvalidOperationException("Amount must be greater than zero");
+        if (amount == null || amount.signum() <= 0 || amount.scale() > 2
+                || amount.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+            throw new InvalidOperationException("Use a positive amount with up to 17 whole digits and two decimal places");
         }
     }
 }

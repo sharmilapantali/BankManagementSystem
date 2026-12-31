@@ -1,0 +1,9 @@
+.git
+.tools
+**/node_modules
+**/target
+**/dist
+**/.env*
+**/*.log
+bank-management-system
+**/application-local.*
