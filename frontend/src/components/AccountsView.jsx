@@ -174,20 +174,20 @@ export default function AccountsView({
                       <td>#{tx.id}</td>
                       <td>
                         <span className={`badge ${
-                          tx.transactionType === 'DEPOSIT' 
+                          tx.type === 'DEPOSIT'
                             ? 'badge-success' 
-                            : tx.transactionType === 'WITHDRAW' 
+                            : tx.type === 'WITHDRAWAL'
                               ? 'badge-danger' 
                               : 'badge-primary'
                         }`}>
-                          {tx.transactionType}
+                          {tx.type}
                         </span>
                       </td>
                       <td style={{ 
                         fontWeight: 800, 
-                        color: tx.transactionType === 'DEPOSIT' ? 'var(--success)' : 'var(--text-primary)' 
+                        color: ['DEPOSIT', 'TRANSFER_IN'].includes(tx.type) ? 'var(--success)' : 'var(--text-primary)'
                       }}>
-                        {tx.transactionType === 'DEPOSIT' ? '+' : '-'}{formatCurrency(tx.amount)}
+                        {['DEPOSIT', 'TRANSFER_IN'].includes(tx.type) ? '+' : '-'}{formatCurrency(tx.amount)}
                       </td>
                     </tr>
                   ))}
